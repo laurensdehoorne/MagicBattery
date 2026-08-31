@@ -1,0 +1,8 @@
+# Build output
+build/
+DerivedData/
+*.o
+*.dSYM/
+
+# macOS
+.DS_Store
