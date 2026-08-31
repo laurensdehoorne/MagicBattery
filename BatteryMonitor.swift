@@ -51,6 +51,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     var lastDevices: [DeviceInfo] = []
     var notifiedDevices = Set<String>()
 
+    // nil while the authorization prompt is still pending
+    var notificationsAuthorized: Bool?
+
+    // UNUserNotificationCenter throws if the process is not inside an app
+    // bundle, which is the case when running the raw swiftc output directly.
+    let isBundled = Bundle.main.bundleIdentifier != nil
+
     // Threshold stored in UserDefaults so it survives restarts
     var lowThreshold: Int {
         get { let v = UserDefaults.standard.integer(forKey: "alertThreshold"); return v > 0 ? v : 20 }
@@ -60,9 +67,21 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
-        let center = UNUserNotificationCenter.current()
-        center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        if isBundled {
+            let center = UNUserNotificationCenter.current()
+            center.delegate = self
+            center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, error in
+                if let error { NSLog("BatteryMonitor: notification authorization failed: \(error.localizedDescription)") }
+                // Back on main: the launch-time check was skipped while this was
+                // pending, so run it now rather than waiting for the next tick.
+                DispatchQueue.main.async {
+                    self?.notificationsAuthorized = granted
+                    self?.checkNotifications()
+                }
+            }
+        } else {
+            notificationsAuthorized = false
+        }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.font = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .regular)
@@ -173,6 +192,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     // ── Notifications ────────────────────────────────────────────────────────
 
     func checkNotifications() {
+        // Still waiting on the authorization callback: skip without marking
+        // anything, so the first low-battery alert isn't silently swallowed.
+        guard let authorized = notificationsAuthorized, authorized else { return }
+
         for device in lastDevices {
             guard let pct = device.battery else { continue }
             if pct < lowThreshold {
@@ -270,9 +293,21 @@ class BatteryMenuView: NSView {
     override func mouseEntered(with event: NSEvent) { isHighlighted = true }
     override func mouseExited(with event: NSEvent)  { isHighlighted = false }
 
+    // The menu keeps these views alive between openings and moves them to a new
+    // window each time, so adding the tracking area in viewDidMoveToWindow
+    // stacked up a duplicate on every open. updateTrackingAreas also keeps the
+    // rect in step with the view's real width.
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: bounds,
+                                       options: [.mouseEnteredAndExited, .activeAlways],
+                                       owner: self, userInfo: nil))
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self, userInfo: nil))
+        isHighlighted = false   // clear stale highlight from the previous opening
     }
 }
 

@@ -19,13 +19,14 @@ fi
 mkdir -p "$BUILD_DIR"
 
 # Compile
-swiftc "$SCRIPT_DIR/BatteryMonitor.swift" \
+# Checked with `if !` rather than `$?`: under `set -e` a failing swiftc aborts
+# the script before any exit-status check runs, so the alert never appeared.
+if ! swiftc "$SCRIPT_DIR/BatteryMonitor.swift" \
     -o "$BUILD_DIR/$APP_NAME" \
     -framework Cocoa \
     -framework IOKit \
     2>&1
-
-if [ $? -ne 0 ]; then
+then
     osascript -e 'display alert "Build Failed" message "Could not compile Battery Monitor. Check Terminal for errors." buttons {"OK"} default button 1'
     exit 1
 fi
@@ -35,6 +36,13 @@ mkdir -p "$BUILD_DIR/$APP_NAME.app/Contents/MacOS"
 mkdir -p "$BUILD_DIR/$APP_NAME.app/Contents/Resources"
 cp "$BUILD_DIR/$APP_NAME" "$BUILD_DIR/$APP_NAME.app/Contents/MacOS/"
 cp "$SCRIPT_DIR/Info.plist" "$BUILD_DIR/$APP_NAME.app/Contents/"
+
+# Ad-hoc sign the bundle with an identifier matching CFBundleIdentifier.
+# The linker's automatic ad-hoc signature uses the executable's filename
+# ("BatteryMonitor") instead, and UserNotifications rejects that mismatch with
+# UNErrorDomain error 1 — which silently disabled every low-battery alert.
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$SCRIPT_DIR/Info.plist")"
+codesign --force --sign - --identifier "$BUNDLE_ID" "$BUILD_DIR/$APP_NAME.app"
 
 # Move to Applications
 if [ -d "$APP_DEST" ]; then

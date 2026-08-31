@@ -15,7 +15,18 @@ No dependencies, no Xcode project — one Swift file, compiled by a single scrip
 - Automatic check every 30 minutes, plus **Refresh Now** on demand
 - Runs as a background agent (no Dock icon), auto-starts on login
 
-## Install
+## Download
+
+Grab `BatteryMonitor.app.zip` from the
+[latest release](https://github.com/laurensdehoorne/MagicBattery/releases/latest),
+unzip it and drag it to `/Applications`.
+
+The app is ad-hoc signed but **not notarised**, so on first launch macOS will
+refuse to open it. Right-click the app and choose **Open**, then confirm — you
+only need to do this once. Building from source (below) avoids the prompt
+entirely and also sets up auto-start on login.
+
+## Install from source
 
 ### Requirements
 - macOS 12 or later
@@ -47,6 +58,23 @@ This will:
 
 Devices are read from IOKit's `AppleDeviceManagementHIDEventService`, so only
 peripherals that are currently paired and connected show up.
+
+## Troubleshooting
+
+**No low-battery notifications?** The bundle's code-signing identifier has to
+match `CFBundleIdentifier`, or macOS rejects the authorization request with
+`UNErrorDomain error 1` and the app never appears under *System Settings →
+Notifications*. `build_and_install.sh` handles this; if you bundle the app by
+hand, sign it yourself:
+
+```bash
+codesign --force --sign - --identifier com.laurens.batterymonitor BatteryMonitor.app
+```
+
+**Device missing from the list?** Only peripherals that are currently paired and
+connected over Bluetooth expose a battery level. Renamed devices are fine — the
+match is on "Magic Mouse" / "Magic Keyboard" / "Magic Trackpad" appearing
+anywhere in the product name.
 
 ## Uninstall
 
