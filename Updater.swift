@@ -1,11 +1,14 @@
 import Cocoa
+import CryptoKit
 
 // ── Auto-update via GitHub Releases ───────────────────────────────────────────
 //
 // Checks the repository's latest release, and when its tag (e.g. "v2.3") is
-// newer than CFBundleShortVersionString it downloads BatteryMonitor.app.zip,
-// verifies the bundle inside it, swaps it in place of the running app and
-// restarts. /releases/latest already skips drafts and pre-releases.
+// newer than CFBundleShortVersionString it downloads BatteryMonitor.app.zip
+// and its Ed25519 signature (BatteryMonitor.app.zip.sig), checks the signature
+// against the public key below before unpacking anything, verifies the bundle
+// inside, swaps it in place of the running app and restarts.
+// /releases/latest already skips drafts and pre-releases.
 
 struct UpdateError: LocalizedError {
     let message: String
@@ -18,12 +21,20 @@ final class Updater {
 
     static let repo = "laurensdehoorne/MagicBattery"
     static let assetName = "BatteryMonitor.app.zip"
+    static let signatureAssetName = "BatteryMonitor.app.zip.sig"
+
+    /// Ed25519 public key of the release signing key (private half lives in the
+    /// maintainer's Keychain, see Tools/update_signing.swift). An update is only
+    /// installed when its archive carries a valid signature from this key, so a
+    /// compromised GitHub account alone can't push code to installed copies.
+    nonisolated static let signingPublicKey = "W+j/+jCCeRyH8Uri+g8c6imeSnlDMozE5UEC4nhRBRQ="
     static let appName = "BatteryMonitor.app"
     static let checkInterval: TimeInterval = 6 * 3600
 
     struct Release {
         let version: String
         let zipURL: URL
+        let signatureURL: URL?
         let pageURL: URL
     }
 
@@ -166,10 +177,12 @@ final class Updater {
         }
         let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
         guard let asset = release.assets.first(where: { $0.name == Self.assetName }) else { return nil }
+        let signature = release.assets.first(where: { $0.name == Self.signatureAssetName })
 
         var version = release.tag_name
         if version.hasPrefix("v") || version.hasPrefix("V") { version.removeFirst() }
-        return Release(version: version, zipURL: asset.browser_download_url, pageURL: release.html_url)
+        return Release(version: version, zipURL: asset.browser_download_url,
+                       signatureURL: signature?.browser_download_url, pageURL: release.html_url)
     }
 
     /// Numeric, component-wise comparison: "2.10" > "2.9", "2.1" == "2.1.0".
@@ -217,6 +230,15 @@ final class Updater {
             let zip = work.appendingPathComponent("update.zip")
             try fm.moveItem(at: downloaded, to: zip)
 
+            // Check the signature before anything in the archive is touched.
+            guard let signatureURL = release.signatureURL else {
+                throw UpdateError("Version \(release.version) isn't signed, so it wasn't installed.")
+            }
+            let (signatureText, sigResponse) = try await URLSession.shared.data(from: signatureURL)
+            let sigStatus = (sigResponse as? HTTPURLResponse)?.statusCode ?? 0
+            guard sigStatus == 200 else { throw UpdateError("Signature download failed with HTTP \(sigStatus).") }
+            try Self.verifySignature(of: try Data(contentsOf: zip), signatureText: signatureText)
+
             let unzipped = work.appendingPathComponent("unzipped")
             _ = try await Self.run("/usr/bin/ditto", ["-x", "-k", zip.path, unzipped.path])
 
@@ -235,6 +257,21 @@ final class Updater {
             state = .idle
             NSLog("BatteryMonitor: update to \(release.version) failed: \(error.localizedDescription)")
             if userInitiated { alert("Update failed", error.localizedDescription) }
+        }
+    }
+
+    nonisolated static func verifySignature(of archive: Data, signatureText: Data,
+                                            publicKey: String = signingPublicKey) throws {
+        guard let keyData = Data(base64Encoded: publicKey),
+              let key = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData)
+        else { throw UpdateError("The built-in update key is invalid.") }
+
+        let text = String(decoding: signatureText, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let signature = Data(base64Encoded: text), signature.count == 64 else {
+            throw UpdateError("The update's signature is malformed.")
+        }
+        guard key.isValidSignature(signature, for: archive) else {
+            throw UpdateError("The update's signature doesn't match. It was not installed.")
         }
     }
 

@@ -4,7 +4,10 @@
 # Release checklist:
 #   1. Bump CFBundleShortVersionString (and CFBundleVersion) in Info.plist
 #   2. bash make_release.sh
-#   3. gh release create v<version> build/release/BatteryMonitor.app.zip
+#   3. gh release create v<version> build/release/BatteryMonitor.app.zip build/release/BatteryMonitor.app.zip.sig
+#
+# Signing needs the Ed25519 key in the login Keychain (Tools/update_signing.swift).
+# Installed copies refuse an update without a valid .sig from that key.
 #
 # The tag must be "v" + CFBundleShortVersionString exactly: the updater refuses
 # a download whose version doesn't match the tag it was advertised under.
@@ -40,5 +43,16 @@ codesign --verify --deep --strict "$APP"
 
 ditto -c -k --norsrc --noextattr --keepParent "$APP" "$OUT/$APP_NAME.app.zip"
 
-echo "Built $OUT/$APP_NAME.app.zip (version $VERSION)"
-echo "Publish with: gh release create v$VERSION \"$OUT/$APP_NAME.app.zip\""
+# Ed25519 signature of the zip. Fail early if the Keychain key isn't the one
+# the app trusts: such a release would be rejected by every installed copy.
+SIGNER="$SCRIPT_DIR/Tools/update_signing.swift"
+PUBKEY="$(swift "$SIGNER" public-key)"
+if ! grep -qF "\"$PUBKEY\"" "$SCRIPT_DIR/Updater.swift"; then
+    echo "error: the signing key in the Keychain doesn't match signingPublicKey in Updater.swift" >&2
+    exit 1
+fi
+swift "$SIGNER" sign "$OUT/$APP_NAME.app.zip" > "$OUT/$APP_NAME.app.zip.sig"
+swift "$SIGNER" verify "$OUT/$APP_NAME.app.zip" "$OUT/$APP_NAME.app.zip.sig" "$PUBKEY"
+
+echo "Built $OUT/$APP_NAME.app.zip and .sig (version $VERSION)"
+echo "Publish with: gh release create v$VERSION \"$OUT/$APP_NAME.app.zip\" \"$OUT/$APP_NAME.app.zip.sig\""

@@ -62,23 +62,47 @@ This will:
 Shortly after launch and then every 6 hours the app checks the
 [latest release](https://github.com/laurensdehoorne/MagicBattery/releases/latest).
 When its tag is newer than the running version, it downloads
-`BatteryMonitor.app.zip`, checks that the bundle inside has the right
-identifier, the advertised version and a valid signature, replaces
-`/Applications/BatteryMonitor.app` and restarts.
+`BatteryMonitor.app.zip` and `BatteryMonitor.app.zip.sig`, and installs only if:
+
+1. the zip carries a valid **Ed25519 signature** from the release key whose
+   public half is built into the app (checked before anything is unpacked), and
+2. the bundle inside has the right identifier, the advertised version and an
+   intact code signature.
+
+It then replaces `/Applications/BatteryMonitor.app` and restarts. Because the
+private key is not on GitHub, someone who takes over the GitHub account still
+can't push code to installed copies.
 
 - **Check for Updates…** checks immediately and asks before installing
 - **Install Updates Automatically** (on by default) turns silent installs off;
   available updates then show up as **Install Update x.y…** in the menu
 
-Versions before 2.2 don't have the updater: install 2.2 once by hand.
+Versions before 2.2 don't have the updater: install 2.2 or later once by hand.
+2.2 itself doesn't check Ed25519 signatures yet; from 2.3 on, every update must be signed.
 
 ### Publishing a release
 
 1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist`
-2. `bash make_release.sh` builds a universal, signed `build/release/BatteryMonitor.app.zip`
-3. `gh release create v<version> build/release/BatteryMonitor.app.zip`
+2. `bash make_release.sh` builds a universal `build/release/BatteryMonitor.app.zip`
+   and signs it into `BatteryMonitor.app.zip.sig`
+3. `gh release create v<version> build/release/BatteryMonitor.app.zip build/release/BatteryMonitor.app.zip.sig`
 
 The tag must be `v` plus the version in `Info.plist`, or the updater rejects the download.
+
+### Release signing key
+
+The Ed25519 private key lives only in the maintainer's login Keychain, as
+*MagicBattery update signing key*; `Tools/update_signing.swift` creates it
+(`generate`), prints the public key (`public-key`) and signs (`sign`).
+`make_release.sh` refuses to build if the Keychain key doesn't match
+`signingPublicKey` in `Updater.swift`.
+
+**Back the key up.** It is stored as *this device only*, so it doesn't sync
+or move to a new Mac. Run `swift Tools/update_signing.swift backup ~/Desktop/key.txt`,
+put the file somewhere safe and offline (password manager, encrypted stick),
+and delete it. `restore FILE` puts it into another Mac's Keychain. If the key is
+lost, installed copies accept no further updates and have to be reinstalled by
+hand with a new key.
 
 The app icon is drawn by `Icon/make_icon.swift`; run `swift Icon/make_icon.swift`
 to regenerate `Icon/AppIcon.icns` after changing it.
