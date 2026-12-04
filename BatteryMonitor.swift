@@ -44,6 +44,7 @@ func fetchBatteries() -> [DeviceInfo] {
 
 // ── App delegate ──────────────────────────────────────────────────────────────
 
+@MainActor
 class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
 
     var statusItem: NSStatusItem!
@@ -53,6 +54,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     // nil while the authorization prompt is still pending
     var notificationsAuthorized: Bool?
+
+    let updater = Updater()
 
     // UNUserNotificationCenter throws if the process is not inside an app
     // bundle, which is the case when running the raw swiftc output directly.
@@ -74,7 +77,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 if let error { NSLog("BatteryMonitor: notification authorization failed: \(error.localizedDescription)") }
                 // Back on main: the launch-time check was skipped while this was
                 // pending, so run it now rather than waiting for the next tick.
-                DispatchQueue.main.async {
+                Task { @MainActor in
                     self?.notificationsAuthorized = granted
                     self?.checkNotifications()
                 }
@@ -84,17 +87,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.font = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .regular)
+        statusItem.button?.font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
 
         buildMenu()
         refresh()
 
         timer = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
-            self?.refresh()
+            MainActor.assumeIsolated { self?.refresh() }
         }
+
+        updater.onStateChange = { [weak self] in self?.buildMenu() }
+        updater.start()
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter,
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification,
                                 withCompletionHandler handler: @escaping (UNNotificationPresentationOptions) -> Void) {
         handler([.banner, .sound])
@@ -111,9 +117,38 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     func updateStatusBar() {
         guard let button = statusItem.button else { return }
-        let levels = lastDevices.compactMap { $0.battery }
-        guard let min = levels.min() else { button.title = "🔋"; return }
-        button.title = min < lowThreshold ? "🪫" : "🔋"
+        let lowest = lastDevices.filter { $0.battery != nil }.min { $0.battery! < $1.battery! }
+
+        // Glyph of the device with the lowest charge, plus its percentage, as a
+        // monochrome template image like the system's own menu bar extras. A
+        // battery glyph would be mistaken for the Mac's own battery indicator.
+        // Below the alert threshold the glyph switches to its filled variant.
+        let isLow = (lowest?.battery ?? 100) < lowThreshold
+        let base = lowest.map { deviceSymbol($0.name) } ?? "magicmouse"
+        let description = lowest.map { "\($0.name): \($0.battery!)% (lowest)" } ?? "No Magic peripherals connected"
+
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+        let image = [isLow ? base + ".fill" : base, base, "computermouse"]
+            .lazy.compactMap { NSImage(systemSymbolName: $0, accessibilityDescription: description) }
+            .first?.withSymbolConfiguration(config)
+
+        if let image {
+            image.isTemplate = true
+            button.image = image
+            button.imagePosition = .imageLeading
+            button.title = lowest.map { " \($0.battery!)%" } ?? ""
+        } else {
+            button.image = nil
+            button.title = lowest.map { "\(isLow ? "🪫" : "🔋") \($0.battery!)%" } ?? "🔋"
+        }
+        button.toolTip = description
+    }
+
+    func deviceSymbol(_ name: String) -> String {
+        let n = name.lowercased()
+        if n.contains("keyboard") { return "keyboard" }
+        if n.contains("trackpad") { return "rectangle.and.hand.point.up.left" }
+        return "magicmouse"
     }
 
     // ── Menu ─────────────────────────────────────────────────────────────────
@@ -157,6 +192,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         }
         threshParent.submenu = threshSub
         menu.addItem(threshParent)
+
+        menu.addItem(.separator())
+        for item in updater.menuItems() { menu.addItem(item) }
 
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Battery Monitor", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
@@ -232,6 +270,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
 // ── Custom menu row view ──────────────────────────────────────────────────────
 
+@MainActor
 class BatteryMenuView: NSView {
     let name: String
     let icon: String
@@ -313,7 +352,12 @@ class BatteryMenuView: NSView {
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
-let app = NSApplication.shared
-let delegate = AppDelegate()
-app.delegate = delegate
-app.run()
+@main
+struct BatteryMonitorApp {
+    @MainActor static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.run()
+    }
+}

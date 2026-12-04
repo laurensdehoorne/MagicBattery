@@ -1,19 +1,24 @@
 # 🔋 Battery Monitor — macOS Menu Bar App
 
+<img src="Icon/AppIcon.png" width="128" alt="Battery Monitor icon">
+
 A tiny native macOS menu bar app that shows the battery level of your Magic Mouse,
 Magic Keyboard and Magic Trackpad at a glance, and notifies you when one runs low.
 
-No dependencies, no Xcode project — one Swift file, compiled by a single script.
+No dependencies, no Xcode project — two Swift files, compiled by a single script.
 
 ## Features
 
-- Menu bar icon reflects the lowest battery level: 🔋 normal, 🪫 low
+- Menu bar shows the device with the lowest charge as a monochrome symbol
+  (mouse, keyboard or trackpad) with its percentage, in the style of the
+  system's own menu bar icons; the symbol turns solid below your alert threshold
 - Click the icon for a per-device list with a colour-coded battery bar
   (green / orange / red)
 - Native notification when a device drops below your alert threshold
 - Adjustable threshold (10 / 15 / 20 / 25 / 30%), remembered across restarts
 - Automatic check every 30 minutes, plus **Refresh Now** on demand
 - Runs as a background agent (no Dock icon), auto-starts on login
+- **Automatic updates** from GitHub Releases (see below)
 
 ## Download
 
@@ -49,6 +54,32 @@ This will:
 2. Copy it to `/Applications/BatteryMonitor.app`
 3. Register it as a login item via launchd (auto-starts on boot)
 4. Launch it immediately
+
+## Automatic updates
+
+Shortly after launch and then every 6 hours the app checks the
+[latest release](https://github.com/laurensdehoorne/MagicBattery/releases/latest).
+When its tag is newer than the running version, it downloads
+`BatteryMonitor.app.zip`, checks that the bundle inside has the right
+identifier, the advertised version and a valid signature, replaces
+`/Applications/BatteryMonitor.app` and restarts.
+
+- **Check for Updates…** checks immediately and asks before installing
+- **Install Updates Automatically** (on by default) turns silent installs off;
+  available updates then show up as **Install Update x.y…** in the menu
+
+Versions before 2.2 don't have the updater: install 2.2 once by hand.
+
+### Publishing a release
+
+1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist`
+2. `bash make_release.sh` builds a universal, signed `build/release/BatteryMonitor.app.zip`
+3. `gh release create v<version> build/release/BatteryMonitor.app.zip`
+
+The tag must be `v` plus the version in `Info.plist`, or the updater rejects the download.
+
+The app icon is drawn by `Icon/make_icon.swift`; run `swift Icon/make_icon.swift`
+to regenerate `Icon/AppIcon.icns` after changing it.
 
 ## Usage
 
