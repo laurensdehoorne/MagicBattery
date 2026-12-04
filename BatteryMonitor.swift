@@ -57,6 +57,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     let updater = Updater()
     var loginItem: NSMenuItem?
+    var notificationItem: NSMenuItem?
+    var testNotificationItem: NSMenuItem?
+    var notificationStatus: UNAuthorizationStatus = .notDetermined
 
     // UNUserNotificationCenter throws if the process is not inside an app
     // bundle, which is the case when running the raw swiftc output directly.
@@ -81,6 +84,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 Task { @MainActor in
                     self?.notificationsAuthorized = granted
                     self?.checkNotifications()
+                    self?.refreshNotificationStatus()
                 }
             }
         } else {
@@ -202,6 +206,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         loginItem = login
         updateLoginItem()
 
+        // Notification permission: shows when alerts can't be delivered and
+        // offers the fix, plus a test so the user can see one arrive.
+        let notif = NSMenuItem(title: "", action: #selector(notificationStatusClicked), keyEquivalent: "")
+        notif.target = self
+        menu.addItem(notif)
+        notificationItem = notif
+        let test = NSMenuItem(title: "Send Test Notification", action: #selector(testNotificationClicked), keyEquivalent: "")
+        test.target = self
+        menu.addItem(test)
+        testNotificationItem = test
+        updateNotificationItems()
+
         menu.addItem(.separator())
         for item in updater.menuItems() { menu.addItem(item) }
 
@@ -285,7 +301,84 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     }
 
     // Can be switched off in System Settings too, so refresh on every open.
-    func menuWillOpen(_ menu: NSMenu) { updateLoginItem() }
+    func menuWillOpen(_ menu: NSMenu) {
+        updateLoginItem()
+        refreshNotificationStatus()
+    }
+
+    // ── Notification permission ──────────────────────────────────────────────
+
+    /// Re-reads the permission (it can change in System Settings at any time).
+    func refreshNotificationStatus() {
+        guard isBundled else { return }
+        UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
+            let status = settings.authorizationStatus
+            Task { @MainActor in
+                guard let self else { return }
+                self.notificationStatus = status
+                self.notificationsAuthorized = (status == .authorized || status == .provisional)
+                self.updateNotificationItems()
+                self.checkNotifications()
+            }
+        }
+    }
+
+    func updateNotificationItems() {
+        guard let item = notificationItem, let test = testNotificationItem else { return }
+        item.isHidden = !isBundled
+        test.isHidden = !isBundled
+        switch notificationStatus {
+        case .authorized, .provisional:
+            item.title = "Notifications: On"
+            item.state = .on
+            item.isEnabled = false
+            test.isEnabled = true
+        case .denied:
+            item.title = "Notifications Off. Turn On in System Settings…"
+            item.state = .off
+            item.isEnabled = true
+            test.isEnabled = false
+        default:
+            item.title = "Allow Notifications…"
+            item.state = .off
+            item.isEnabled = true
+            test.isEnabled = false
+        }
+    }
+
+    @objc func notificationStatusClicked() {
+        if notificationStatus == .notDetermined {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] _, error in
+                if let error { NSLog("BatteryMonitor: notification authorization failed: \(error.localizedDescription)") }
+                Task { @MainActor in self?.refreshNotificationStatus() }
+            }
+        } else {
+            openNotificationSettings()
+        }
+    }
+
+    func openNotificationSettings() {
+        let id = Bundle.main.bundleIdentifier ?? ""
+        let urls = ["x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)",
+                    "x-apple.systempreferences:com.apple.preference.notifications"]
+        for case let url? in urls.map(URL.init(string:)) where NSWorkspace.shared.open(url) { return }
+    }
+
+    @objc func testNotificationClicked() {
+        let content = UNMutableNotificationContent()
+        content.title = "Battery Monitor"
+        if let lowest = lastDevices.filter({ $0.battery != nil }).min(by: { $0.battery! < $1.battery! }) {
+            content.body = "Notifications work. Lowest: \(lowest.name) at \(lowest.battery!)%. You'll be alerted below \(lowThreshold)%."
+        } else {
+            content.body = "Notifications work. You'll be alerted when a Magic peripheral drops below \(lowThreshold)%."
+        }
+        content.sound = .default
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: "battery-test", content: content, trigger: nil)
+        ) { error in
+            if let error { NSLog("BatteryMonitor: test notification failed: \(error.localizedDescription)") }
+        }
+    }
 
     func updateLoginItem() {
         guard let item = loginItem else { return }

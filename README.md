@@ -135,6 +135,9 @@ to regenerate `Icon/AppIcon.icns` after changing it.
 - **Click the menu bar icon** to see each device with its battery bar
 - **Refresh Now** forces an immediate check
 - **Alert Threshold** sets the level at which you get notified
+- **Notifications: On** confirms alerts can be delivered. If they're off it
+  reads **Notifications Off. Turn On in System Settings…** and opens the right
+  settings page; **Send Test Notification** shows what an alert looks like
 
 Devices are read from IOKit's `AppleDeviceManagementHIDEventService`, so only
 peripherals that are currently paired and connected show up.
