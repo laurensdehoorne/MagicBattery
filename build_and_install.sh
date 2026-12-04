@@ -1,5 +1,5 @@
 #!/bin/bash
-# This script compiles and installs the Battery Monitor menu bar app
+# This script compiles and installs the MagicBattery menu bar app
 
 set -e
 
@@ -8,7 +8,7 @@ APP_NAME="BatteryMonitor"
 BUILD_DIR="$SCRIPT_DIR/build"
 APP_DEST="/Applications/$APP_NAME.app"
 
-echo "🔋 Building Battery Monitor..."
+echo "🔋 Building MagicBattery..."
 
 # Check for Swift
 if ! command -v swiftc &>/dev/null; then
@@ -29,7 +29,7 @@ if ! swiftc -parse-as-library -O \
     -framework IOKit \
     2>&1
 then
-    osascript -e 'display alert "Build Failed" message "Could not compile Battery Monitor. Check Terminal for errors." buttons {"OK"} default button 1'
+    osascript -e 'display alert "Build Failed" message "Could not compile MagicBattery. Check Terminal for errors." buttons {"OK"} default button 1'
     exit 1
 fi
 
@@ -40,6 +40,7 @@ mkdir -p "$BUILD_DIR/$APP_NAME.app/Contents/Resources"
 cp "$BUILD_DIR/$APP_NAME" "$BUILD_DIR/$APP_NAME.app/Contents/MacOS/"
 cp "$SCRIPT_DIR/Info.plist" "$BUILD_DIR/$APP_NAME.app/Contents/"
 cp "$SCRIPT_DIR/Icon/AppIcon.icns" "$BUILD_DIR/$APP_NAME.app/Contents/Resources/"
+cp -R "$SCRIPT_DIR/Resources/"*.lproj "$BUILD_DIR/$APP_NAME.app/Contents/Resources/"
 
 # Ad-hoc sign the bundle with an identifier matching CFBundleIdentifier.
 # The linker's automatic ad-hoc signature uses the executable's filename
@@ -64,4 +65,4 @@ cp -r "$BUILD_DIR/$APP_NAME.app" "$APP_DEST"
 # (toggle it in the app's menu).
 open "$APP_DEST"
 
-osascript -e 'display alert "✅ Installed!" message "Battery Monitor is now running in your menu bar.\n\nIt starts automatically at login; turn that off with Launch at Login in its menu." buttons {"Great!"} default button 1'
+osascript -e 'display alert "✅ Installed!" message "MagicBattery is now running in your menu bar.\n\nIt starts automatically at login; turn that off with Launch at Login in its menu." buttons {"Great!"} default button 1'

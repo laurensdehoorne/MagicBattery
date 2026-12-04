@@ -36,6 +36,7 @@ rm "$OUT/$APP_NAME-arm64" "$OUT/$APP_NAME-x86_64"
 
 cp "$SCRIPT_DIR/Info.plist" "$APP/Contents/"
 cp "$SCRIPT_DIR/Icon/AppIcon.icns" "$APP/Contents/Resources/"
+cp -R "$SCRIPT_DIR/Resources/"*.lproj "$APP/Contents/Resources/"
 
 # Identifier must match CFBundleIdentifier (notifications, and the updater checks it)
 codesign --force --sign - --identifier "$BUNDLE_ID" "$APP"

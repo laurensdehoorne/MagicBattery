@@ -222,7 +222,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         for item in updater.menuItems() { menu.addItem(item) }
 
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit Battery Monitor", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Quit MagicBattery", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
 
         menu.delegate = self
         statusItem.menu = menu
@@ -366,7 +366,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     @objc func testNotificationClicked() {
         let content = UNMutableNotificationContent()
-        content.title = "Battery Monitor"
+        content.title = "MagicBattery"
         if let lowest = lastDevices.filter({ $0.battery != nil }).min(by: { $0.battery! < $1.battery! }) {
             content.body = "Notifications work. Lowest: \(lowest.name) at \(lowest.battery!)%. You'll be alerted below \(lowThreshold)%."
         } else {

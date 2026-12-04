@@ -1,6 +1,6 @@
-# 🔋 Battery Monitor — macOS Menu Bar App
+# 🔋 MagicBattery — macOS Menu Bar App
 
-<img src="Icon/AppIcon.png" width="128" alt="Battery Monitor icon">
+<img src="Icon/AppIcon.png" width="128" alt="MagicBattery icon">
 
 A tiny native macOS menu bar app that shows the battery level of your Magic Mouse,
 Magic Keyboard and Magic Trackpad at a glance, and notifies you when one runs low.
@@ -33,6 +33,14 @@ refuse to open it. Right-click the app and choose **Open**, then confirm — you
 only need to do this once. Building from source (below) avoids the prompt
 entirely. Either way, the app turns on Launch at Login the first time it runs
 from `/Applications`.
+
+The app shows up as **MagicBattery**; its file is still `BatteryMonitor.app`
+with bundle identifier `com.laurens.batterymonitor`, because installed copies
+look for exactly those when they update. The name comes from
+`Resources/*.lproj/InfoPlist.strings` (`LSHasLocalizedDisplayName`); the
+unlocalized `CFBundleName`/`CFBundleDisplayName` in `Info.plist` must stay
+`BatteryMonitor`, matching the file name, or Finder treats the app as renamed
+and shows the file name instead.
 
 ## Install from source
 
@@ -161,7 +169,7 @@ anywhere in the product name.
 
 ## Uninstall
 
-Untick **Launch at Login** in the menu, choose **Quit Battery Monitor**, then:
+Untick **Launch at Login** in the menu, choose **Quit MagicBattery**, then:
 
 ```bash
 rm -rf /Applications/BatteryMonitor.app

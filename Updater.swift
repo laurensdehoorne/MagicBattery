@@ -136,7 +136,7 @@ final class Updater {
                 guard let release, Self.isNewer(release.version, than: currentVersion) else {
                     available = nil
                     if userInitiated {
-                        alert("You're up to date", "Battery Monitor \(currentVersion) is the latest version.")
+                        alert("You're up to date", "MagicBattery \(currentVersion) is the latest version.")
                     }
                     return
                 }
@@ -202,7 +202,7 @@ final class Updater {
     private func promptInstall(_ release: Release) {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
-        a.messageText = "Battery Monitor \(release.version) is available"
+        a.messageText = "MagicBattery \(release.version) is available"
         a.informativeText = "You have version \(currentVersion). The app will restart after installing."
         a.addButton(withTitle: canInstall ? "Install and Restart" : "Open Download Page")
         a.addButton(withTitle: "Later")
