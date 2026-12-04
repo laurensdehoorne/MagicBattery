@@ -17,7 +17,9 @@ No dependencies, no Xcode project — two Swift files, compiled by a single scri
 - Native notification when a device drops below your alert threshold
 - Adjustable threshold (10 / 15 / 20 / 25 / 30%), remembered across restarts
 - Automatic check every 30 minutes, plus **Refresh Now** on demand
-- Runs as a background agent (no Dock icon), auto-starts on login
+- Runs as a background agent (no Dock icon)
+- **Launch at Login** toggle in the menu, on by default (macOS 13+: listed under
+  System Settings → General → Login Items)
 - **Automatic updates** from GitHub Releases (see below)
 
 ## Download
@@ -29,7 +31,8 @@ unzip it and drag it to `/Applications`.
 The app is ad-hoc signed but **not notarised**, so on first launch macOS will
 refuse to open it. Right-click the app and choose **Open**, then confirm — you
 only need to do this once. Building from source (below) avoids the prompt
-entirely and also sets up auto-start on login.
+entirely. Either way, the app turns on Launch at Login the first time it runs
+from `/Applications`.
 
 ## Install from source
 
@@ -52,8 +55,7 @@ bash build_and_install.sh
 This will:
 1. Compile the Swift source into a native app
 2. Copy it to `/Applications/BatteryMonitor.app`
-3. Register it as a login item via launchd (auto-starts on boot)
-4. Launch it immediately
+3. Launch it; on its first run it turns on Launch at Login
 
 ## Automatic updates
 
@@ -109,10 +111,17 @@ anywhere in the product name.
 
 ## Uninstall
 
+Untick **Launch at Login** in the menu, choose **Quit Battery Monitor**, then:
+
+```bash
+rm -rf /Applications/BatteryMonitor.app
+```
+
+Versions before 2.2 also left a LaunchAgent behind:
+
 ```bash
 launchctl unload ~/Library/LaunchAgents/com.laurens.batterymonitor.plist
 rm ~/Library/LaunchAgents/com.laurens.batterymonitor.plist
-rm -rf /Applications/BatteryMonitor.app
 ```
 
 ## License

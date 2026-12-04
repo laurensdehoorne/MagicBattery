@@ -45,7 +45,7 @@ func fetchBatteries() -> [DeviceInfo] {
 // ── App delegate ──────────────────────────────────────────────────────────────
 
 @MainActor
-class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate, NSMenuDelegate {
 
     var statusItem: NSStatusItem!
     var timer: Timer?
@@ -56,6 +56,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     var notificationsAuthorized: Bool?
 
     let updater = Updater()
+    var loginItem: NSMenuItem?
 
     // UNUserNotificationCenter throws if the process is not inside an app
     // bundle, which is the case when running the raw swiftc output directly.
@@ -85,6 +86,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         } else {
             notificationsAuthorized = false
         }
+
+        LoginItem.setUpAtLaunch()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
@@ -193,12 +196,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         threshParent.submenu = threshSub
         menu.addItem(threshParent)
 
+        let login = NSMenuItem(title: "Launch at Login", action: #selector(loginClicked), keyEquivalent: "")
+        login.target = self
+        menu.addItem(login)
+        loginItem = login
+        updateLoginItem()
+
         menu.addItem(.separator())
         for item in updater.menuItems() { menu.addItem(item) }
 
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Battery Monitor", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
 
+        menu.delegate = self
         statusItem.menu = menu
     }
 
@@ -260,6 +270,29 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     // ── Actions ──────────────────────────────────────────────────────────────
 
     @objc func refreshClicked() { refresh() }
+
+    @objc func loginClicked() {
+        do {
+            try LoginItem.set(!LoginItem.isEnabled || LoginItem.needsApproval)
+        } catch {
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Couldn't change Launch at Login"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+        updateLoginItem()
+    }
+
+    // Can be switched off in System Settings too, so refresh on every open.
+    func menuWillOpen(_ menu: NSMenu) { updateLoginItem() }
+
+    func updateLoginItem() {
+        guard let item = loginItem else { return }
+        item.isHidden = !isBundled
+        item.state = LoginItem.isEnabled && !LoginItem.needsApproval ? .on : .off
+        item.title = LoginItem.needsApproval ? "Launch at Login (approve in System Settings…)" : "Launch at Login"
+    }
 
     @objc func thresholdClicked(_ sender: NSMenuItem) {
         lowThreshold = sender.tag

@@ -22,7 +22,7 @@ mkdir -p "$BUILD_DIR"
 # Checked with `if !` rather than `$?`: under `set -e` a failing swiftc aborts
 # the script before any exit-status check runs, so the alert never appeared.
 if ! swiftc -parse-as-library -O \
-    "$SCRIPT_DIR/BatteryMonitor.swift" "$SCRIPT_DIR/Updater.swift" \
+    "$SCRIPT_DIR/BatteryMonitor.swift" "$SCRIPT_DIR/Updater.swift" "$SCRIPT_DIR/LoginItem.swift" \
     -target "$(uname -m)-apple-macos12.0" \
     -o "$BUILD_DIR/$APP_NAME" \
     -framework Cocoa \
@@ -48,7 +48,8 @@ cp "$SCRIPT_DIR/Icon/AppIcon.icns" "$BUILD_DIR/$APP_NAME.app/Contents/Resources/
 BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$SCRIPT_DIR/Info.plist")"
 codesign --force --sign - --identifier "$BUNDLE_ID" "$BUILD_DIR/$APP_NAME.app"
 
-# Stop a running copy before replacing it
+# Stop a running copy before replacing it. Installs before 2.2 ran it as a
+# LaunchAgent; the app itself migrates that plist to a login item.
 PLIST="$HOME/Library/LaunchAgents/com.laurens.batterymonitor.plist"
 launchctl unload "$PLIST" 2>/dev/null || true
 pkill -x "$APP_NAME" 2>/dev/null || true
@@ -59,32 +60,8 @@ if [ -d "$APP_DEST" ]; then
 fi
 cp -r "$BUILD_DIR/$APP_NAME.app" "$APP_DEST"
 
-# Register as login item (launchd); RunAtLoad also starts it right now
-mkdir -p "$HOME/Library/LaunchAgents"
-cat > "$PLIST" << PLIST_EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>com.laurens.batterymonitor</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>$APP_DEST/Contents/MacOS/$APP_NAME</string>
-    </array>
-    <key>RunAtLoad</key>
-    <true/>
-    <!-- Restart after a crash (or an auto-update, which exits non-zero),
-         but not after "Quit Battery Monitor", which exits cleanly. -->
-    <key>KeepAlive</key>
-    <dict>
-        <key>SuccessfulExit</key>
-        <false/>
-    </dict>
-</dict>
-</plist>
-PLIST_EOF
+# Launch. On its first run from /Applications the app turns on Launch at Login
+# (toggle it in the app's menu).
+open "$APP_DEST"
 
-launchctl load "$PLIST"
-
-osascript -e 'display alert "✅ Installed!" message "Battery Monitor is now running in your menu bar.\n\nIt will also auto-start on login." buttons {"Great!"} default button 1'
+osascript -e 'display alert "✅ Installed!" message "Battery Monitor is now running in your menu bar.\n\nIt starts automatically at login; turn that off with Launch at Login in its menu." buttons {"Great!"} default button 1'

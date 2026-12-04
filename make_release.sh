@@ -23,7 +23,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 for ARCH in arm64 x86_64; do
     swiftc -parse-as-library -O \
-        "$SCRIPT_DIR/BatteryMonitor.swift" "$SCRIPT_DIR/Updater.swift" \
+        "$SCRIPT_DIR/BatteryMonitor.swift" "$SCRIPT_DIR/Updater.swift" "$SCRIPT_DIR/LoginItem.swift" \
         -target "$ARCH-apple-macos12.0" \
         -framework Cocoa -framework IOKit \
         -o "$OUT/$APP_NAME-$ARCH"
@@ -38,7 +38,7 @@ cp "$SCRIPT_DIR/Icon/AppIcon.icns" "$APP/Contents/Resources/"
 codesign --force --sign - --identifier "$BUNDLE_ID" "$APP"
 codesign --verify --deep --strict "$APP"
 
-ditto -c -k --keepParent "$APP" "$OUT/$APP_NAME.app.zip"
+ditto -c -k --norsrc --noextattr --keepParent "$APP" "$OUT/$APP_NAME.app.zip"
 
 echo "Built $OUT/$APP_NAME.app.zip (version $VERSION)"
 echo "Publish with: gh release create v$VERSION \"$OUT/$APP_NAME.app.zip\""
