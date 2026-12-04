@@ -97,12 +97,35 @@ The Ed25519 private key lives only in the maintainer's login Keychain, as
 `make_release.sh` refuses to build if the Keychain key doesn't match
 `signingPublicKey` in `Updater.swift`.
 
-**Back the key up.** It is stored as *this device only*, so it doesn't sync
-or move to a new Mac. Run `swift Tools/update_signing.swift backup ~/Desktop/key.txt`,
-put the file somewhere safe and offline (password manager, encrypted stick),
-and delete it. `restore FILE` puts it into another Mac's Keychain. If the key is
-lost, installed copies accept no further updates and have to be reinstalled by
-hand with a new key.
+**Backup.** The Keychain item is *this device only*: it doesn't sync or move
+to a new Mac, and the script can't store it in iCloud Keychain itself (that
+needs a Developer ID-signed app). The backup lives in the **Passwords app**
+instead, as *MagicBattery update signing key*, so it syncs end-to-end
+encrypted via iCloud Keychain. Don't put the key in plain iCloud Drive: without
+Advanced Data Protection that isn't end-to-end encrypted, and anyone holding
+the key can ship updates every installed copy accepts.
+
+To make the backup:
+
+```bash
+swift Tools/update_signing.swift backup ~/Desktop/battery-key.txt
+```
+
+Copy the single line from the file into a new password in the Passwords app,
+then delete the file with `rm ~/Desktop/battery-key.txt`.
+
+To release from another Mac, paste that line from the Passwords app into a
+file there, then:
+
+```bash
+swift Tools/update_signing.swift restore ~/Desktop/battery-key.txt
+rm ~/Desktop/battery-key.txt
+```
+
+`restore` prints the public key; it must equal `signingPublicKey` in
+`Updater.swift` (`make_release.sh` checks this too). If the key is lost,
+installed copies accept no further updates and have to be reinstalled by hand
+with a new key.
 
 The app icon is drawn by `Icon/make_icon.swift`; run `swift Icon/make_icon.swift`
 to regenerate `Icon/AppIcon.icns` after changing it.
