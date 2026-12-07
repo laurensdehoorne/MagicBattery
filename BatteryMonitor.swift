@@ -99,8 +99,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         buildMenu()
         refresh()
 
-        timer = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
+        // Bluetooth devices connect after launch and after sleep, so poll often
+        // (a cheap IORegistry read) and re-read right after wake.
+        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refresh()
+                // Devices often reconnect a few seconds after the Mac wakes.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { MainActor.assumeIsolated { self?.refresh() } }
+            }
         }
 
         updater.onStateChange = { [weak self] in self?.buildMenu() }
